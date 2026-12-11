@@ -1,0 +1,257 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>RO Ariel Offline</title>
+<link rel="manifest" href="manifest.json">
+<style>
+*{box-sizing:border-box}
+body{
+margin:0;
+background:linear-gradient(#08172d,#204b78);
+color:#eef6ff;
+font:16px system-ui;
+min-height:100vh
+}
+main{max-width:550px;margin:auto;padding:18px}
+h1{text-align:center;color:#ffdc8a;margin-bottom:0}
+header{text-align:center;letter-spacing:3px;margin-bottom:24px}
+section{
+background:#dceafb;
+color:#173453;
+border:3px solid #7c9fc5;
+border-radius:12px;
+padding:14px;
+margin:12px 0
+}
+button,input,select{
+font:inherit;
+padding:10px;
+border-radius:7px;
+border:1px solid #779bc3
+}
+button{
+background:linear-gradient(white,#aac8ec);
+color:#15385c;
+min-height:44px
+}
+button:disabled{opacity:.4}
+.slots{
+display:grid;
+grid-template-columns:repeat(3,1fr);
+gap:8px
+}
+.slots button{min-height:76px;overflow-wrap:anywhere}
+.line{
+display:flex;
+align-items:center;
+justify-content:space-between;
+gap:8px;
+margin:7px 0
+}
+.line select{max-width:65%}
+.preview{
+height:130px;
+display:grid;
+place-content:center;
+text-align:center;
+background:#b9d0e8;
+border-radius:8px;
+color:#435c78
+}
+.wide{width:100%;margin-top:8px}
+small{display:block;line-height:1.6}
+input{width:100%}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<main>
+<h1>RO Ariel</h1>
+<header>OFFLINE · V0.1.0</header>
+
+<section id="home">
+<h2>角色選擇</h2>
+<div id="slots" class="slots"></div>
+<small>角色儲存在此瀏覽器。</small>
+</section>
+
+<section id="create" hidden>
+<h2>建立角色</h2>
+<input id="name" maxlength="20" placeholder="角色名稱">
+<div class="line">
+<label>職業</label>
+<select id="job"></select>
+</div>
+<div class="line">
+<label>性別</label>
+<select id="sex">
+<option>女</option>
+<option>男</option>
+</select>
+</div>
+<div class="preview">
+人物預覽區
+<small>原版素材尚未取得</small>
+</div>
+<div id="appearance"></div>
+<h3>初始素質 剩餘 <span id="remaining">48</span> 點</h3>
+<div id="stats"></div>
+<small>測試配點規則，原版公式待確認。</small>
+<button class="wide" id="save">建立角色</button>
+<button class="wide" id="back">返回</button>
+</section>
+
+<section id="detail" hidden>
+<h2 id="character"></h2>
+<div id="info"></div>
+<button class="wide" id="del">刪除角色</button>
+<button class="wide" id="return">返回角色選擇</button>
+</section>
+<small id="status">V0.1.0 創角測試版</small>
+</main>
+
+<script>
+const $=id=>document.getElementById(id);
+const jobs=[
+'劍士','魔法師','弓箭手','服事','盜賊',
+'商人','跆拳少年','忍者','神槍手','超級初心者'
+];
+const keys=['STR','AGI','VIT','INT','DEX','LUK'];
+let slots=Array(15).fill(null);
+let slot=0,stats={};
+
+try{
+let s=JSON.parse(localStorage.getItem('ro-ariel-v01'));
+if(Array.isArray(s)&&s.length===15)slots=s;
+}catch(e){}
+
+function show(id){
+['home','create','detail'].forEach(x=>$(x).hidden=x!==id);
+}
+
+function render(){
+$('slots').replaceChildren();
+slots.forEach((c,i)=>{
+let b=document.createElement('button');
+b.textContent=c?c.name+' · '+c.job:'＋ '+(i+1);
+b.onclick=()=>{
+slot=i;
+c?detail():start();
+};
+$('slots').append(b);
+});
+show('home');
+}
+
+jobs.forEach(j=>$('job').add(new Option(j,j)));
+
+[
+['hair','髮型',83],
+['haircolor','髮色',17],
+['clothes','服裝顏色',11]
+].forEach(([id,label,n])=>{
+let d=document.createElement('div');
+d.className='line';
+let l=document.createElement('label');
+l.textContent=label;
+let s=document.createElement('select');
+s.id=id;
+for(let i=1;i<=n;i++)s.add(new Option(i,i));
+d.append(l,s);
+$('appearance').append(d);
+});
+
+function start(){
+stats=Object.fromEntries(keys.map(k=>[k,1]));
+$('name').value='';
+['job','sex','hair','haircolor','clothes'].forEach(k=>$(k).selectedIndex=0);
+draw();
+show('create');
+}
+
+function left(){
+return 48-keys.reduce((a,k)=>a+stats[k]-1,0);
+}
+
+function draw(){
+$('remaining').textContent=left();
+$('stats').replaceChildren();
+keys.forEach(k=>{
+let d=document.createElement('div');
+d.className='line';
+let l=document.createElement('strong');
+l.textContent=k+'　'+stats[k];
+let m=document.createElement('button');
+let p=document.createElement('button');
+m.textContent='−';
+p.textContent='＋';
+m.disabled=stats[k]<=1;
+p.disabled=left()<=0;
+m.onclick=()=>{stats[k]--;draw()};
+p.onclick=()=>{stats[k]++;draw()};
+d.append(l,m,p);
+$('stats').append(d);
+});
+}
+
+function persist(next){
+try{
+localStorage.setItem('ro-ariel-v01',JSON.stringify(next));
+slots=next;
+return true;
+}catch(e){
+alert('無法儲存角色');
+return false;
+}
+}
+
+$('save').onclick=()=>{
+let name=$('name').value.trim();
+if(!name)return alert('請輸入角色名稱');
+let next=slots.slice();
+next[slot]={
+name,
+job:$('job').value,
+sex:$('sex').value,
+hair:$('hair').value,
+haircolor:$('haircolor').value,
+clothes:$('clothes').value,
+stats:{...stats},
+remaining:left()
+};
+if(persist(next))render();
+};
+
+function detail(){
+let c=slots[slot];
+$('character').textContent=c.name;
+$('info').textContent=c.job+'／'+c.sex+'／Base Lv.1／Job Lv.1';
+let p=document.createElement('p');
+p.textContent=keys.map(k=>k+' '+c.stats[k]).join('　')+'　剩餘 '+c.remaining;
+$('info').append(p);
+let a=document.createElement('p');
+a.textContent='髮型 '+c.hair+'／髮色 '+c.haircolor+'／服裝 '+c.clothes;
+$('info').append(a);
+show('detail');
+}
+
+$('del').onclick=()=>{
+if(confirm('確定刪除角色？')){
+let next=slots.slice();
+next[slot]=null;
+if(persist(next))render();
+}
+};
+
+$('back').onclick=render;
+$('return').onclick=render;
+render();
+
+if('serviceWorker' in navigator){
+navigator.serviceWorker.register('./sw.js').catch(()=>{});
+}
+</script>
+</body>
+</html>
